@@ -115,6 +115,7 @@ async function startBot() {
     try {
       await siteAccess.initSiteAccessTable();
       console.log('[SITE] Blueprint course access enabled:', siteAccess.COURSE_URL);
+      siteAccess.checkKey().then(ok => console.log(`[SITE] WooCommerce key check: ${ok ? 'OK' : 'unexpected reply'}`)).catch(e => console.error('[SITE ERROR] WooCommerce key check FAILED:', e.message));
       setInterval(() => { siteAccess.syncAccess().catch(e => console.error('[SITE ERROR] sync:', e.message)); }, 30 * 60 * 1000);
       siteAccess.syncAccess().catch(e => console.error('[SITE ERROR] sync:', e.message));
     } catch (e) { console.error('[SITE ERROR] init:', e.message); }

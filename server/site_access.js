@@ -117,4 +117,10 @@ async function syncAccess(memberId) {
   }
 }
 
-module.exports = { enabled, initSiteAccessTable, grantVip, syncAccess, COURSE_URL };
+// Startup check that the key works (read only).
+async function checkKey() {
+  const list = await wc('GET', '/customers?per_page=1&role=all');
+  return Array.isArray(list);
+}
+
+module.exports = { enabled, checkKey, initSiteAccessTable, grantVip, syncAccess, COURSE_URL };

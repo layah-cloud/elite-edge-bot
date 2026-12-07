@@ -2,6 +2,7 @@ const TelegramBot = require('node-telegram-bot-api');
 const { google } = require('googleapis');
 const path = require('path');
 const { pool } = require('./db');
+const siteAccess = require('./site_access');
 
 const CRYPTO_BIBLE_PATH = path.join(__dirname, 'crypto_bible.pdf');
 const DCA_COURSE_PATH = path.join(__dirname, 'dca_course.pdf');
@@ -108,6 +109,18 @@ async function startBot() {
     }
   });
   console.log('Telegram bot started — monitoring for new members (message + chat_member + channel events)...');
+
+  // Blueprint video course access on the website (VIP flag on their site account)
+  if (siteAccess.enabled()) {
+    try {
+      await siteAccess.initSiteAccessTable();
+      console.log('[SITE] Blueprint course access enabled:', siteAccess.COURSE_URL);
+      setInterval(() => { siteAccess.syncAccess().catch(e => console.error('[SITE ERROR] sync:', e.message)); }, 30 * 60 * 1000);
+      siteAccess.syncAccess().catch(e => console.error('[SITE ERROR] sync:', e.message));
+    } catch (e) { console.error('[SITE ERROR] init:', e.message); }
+  } else {
+    console.log('[SITE] Blueprint course access disabled — missing WC_KEY / WC_SECRET');
+  }
   console.log(`GROUP_ID (channel): ${GROUP_ID || 'NOT SET'}`);
   console.log(`CONNECTED_CHAT_ID (supergroup): ${CONNECTED_CHAT_ID || 'NOT SET'}`);
   console.log(`NOTIFY_CHAT_ID: ${NOTIFY_CHAT_ID || 'NOT SET (no DM notifications)'}`);
@@ -268,6 +281,9 @@ async function startBot() {
         [reason, existing.rows[0].id]
       );
       console.log(`[ARCHIVED] ${fullName} (${tgId}) — ${reason}`);
+
+      // Switch off their Blueprint video course access on the website
+      siteAccess.syncAccess(existing.rows[0].id).catch(e => console.error('[SITE ERROR] leave sync:', e.message));
 
       // Notify @EECryptoTrade
       if (NOTIFY_CHAT_ID) {
@@ -439,11 +455,30 @@ async function startBot() {
         console.error(`[EXIT ERROR] Failed to send The Exit Strategy to ${fullName}:`, exitErr.message);
       }
 
+      // Give them the Bull Market Blueprint video course on the website
+      let siteNote = '';
+      if (siteAccess.enabled()) {
+        try {
+          const { created } = await siteAccess.grantVip(memberId, email, match.full_name || fullName);
+          const how = created
+            ? `We've made you an account on layahheilpern.digital with ${email}. Check your email for the link to set your password (check spam too), then log in and watch here:`
+            : `Log in on layahheilpern.digital with ${email} (tap "Lost your password?" if you don't know it), then watch here:`;
+          await bot.sendMessage(msg.chat.id,
+            `🎬 You also get The Bull Market Blueprint video course!\n\n${how}\n${siteAccess.COURSE_URL}\n\nYour access stays on while you're in the VIP group.`,
+            { disable_web_page_preview: true }
+          );
+          siteNote = ` + Blueprint videos (${created ? 'new site account' : 'existing site account'})`;
+        } catch (siteErr) {
+          console.error(`[SITE ERROR] grant failed for ${email}:`, siteErr.message);
+          siteNote = `\n\n⚠️ Blueprint video access FAILED: ${siteErr.message.slice(0, 200)}`;
+        }
+      }
+
       // Notify @EECryptoTrade
       if (NOTIFY_CHAT_ID) {
         try {
           const tgHandle = msg.from.username ? ` (@${msg.from.username})` : '';
-          await bot.sendMessage(NOTIFY_CHAT_ID, `📚 DeFi course + Crypto Bible + DCA Guide + Exit Strategy sent!\n\nMember: ${fullName}${tgHandle}\nEmail: ${email}`);
+          await bot.sendMessage(NOTIFY_CHAT_ID, `📚 DeFi course + Crypto Bible + DCA Guide + Exit Strategy${siteNote} sent!\n\nMember: ${fullName}${tgHandle}\nEmail: ${email}`);
         } catch (e) { console.error('[NOTIFY ERROR]', e.message); }
       }
 

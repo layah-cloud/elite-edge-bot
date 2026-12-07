@@ -7,6 +7,9 @@ const siteAccess = require('./site_access');
 const CRYPTO_BIBLE_PATH = path.join(__dirname, 'crypto_bible.pdf');
 const DCA_COURSE_PATH = path.join(__dirname, 'dca_course.pdf');
 const EXIT_STRATEGY_PATH = path.join(__dirname, 'exit_strategy.pdf');
+const TIME_BOTTOM_PATH = path.join(__dirname, 'time_the_bottom.pdf');
+const STREAM_DCA_PATH = path.join(__dirname, 'stream_dca_breakdown.mp3');
+const STREAM_EXIT_PATH = path.join(__dirname, 'stream_exit_strategy.mp3');
 
 const TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const GROUP_ID = process.env.TELEGRAM_GROUP_ID; // VIP broadcast channel
@@ -329,11 +332,6 @@ async function startBot() {
 
     console.log(`[DRIVE] Email received from ${fullName} (${tgId}): ${email}`);
 
-    if (!driveClient) {
-      await bot.sendMessage(msg.chat.id, 'Sorry, the course sharing feature is not available right now. Please contact @EECryptoTrade.');
-      return;
-    }
-
     try {
       const tgUsername = msg.from.username ? `@${msg.from.username}` : null;
       const firstName = (msg.from.first_name || '').trim();
@@ -410,21 +408,10 @@ async function startBot() {
         console.log(`[DRIVE] Stored email ${email} for member ID ${memberId}`);
       }
 
-      // Member is active — share the Drive folder with their email (view-only)
-      await driveClient.permissions.create({
-        fileId: GOOGLE_DRIVE_FOLDER_ID,
-        requestBody: {
-          type: 'user',
-          role: 'reader',
-          emailAddress: email
-        },
-        sendNotificationEmail: true
-      });
-
+      // Member is active — send the Bull Market Blueprint + the Elite Edge Bible (no DeFi course since Dec 7 2026)
       await bot.sendMessage(msg.chat.id,
-        `✅ Done! Layah's DeFi Video Course has been shared with ${email}.\n\nCheck your email for the Google Drive invitation. If you don't see it, check your spam folder.\n\nYou're also getting the Elite Edge Bible, The DCA Guide To Bitcoin and The Exit Strategy right here below 👇`
+        `✅ You're in! Here's your Bull Market Blueprint, plus the Elite Edge Bible:\n\n🎬 The video course (9 short lessons)\n📉 The DCA Guide To Bitcoin\n⏱ How to Time the Bottom\n📈 The Exit Strategy\n🎙 2 live stream recordings\n📖 The Elite Edge Bible\n\nThe files are right here below, and your video course link comes last 👇`
       );
-      console.log(`[DRIVE] Shared folder with ${email} for member ${fullName} (${tgId})`);
 
       // Send the Crypto Bible PDF
       try {
@@ -446,6 +433,16 @@ async function startBot() {
         console.error(`[DCA ERROR] Failed to send DCA Course to ${fullName}:`, dcaErr.message);
       }
 
+      // Send How to Time the Bottom PDF
+      try {
+        await bot.sendDocument(msg.chat.id, TIME_BOTTOM_PATH, {
+          caption: '⏱ How to Time the Bottom: By Layah and Gideon Heilpern'
+        }, { filename: 'How to Time the Bottom.pdf', contentType: 'application/pdf' });
+        console.log(`[BOTTOM] Sent How to Time the Bottom to ${fullName} (${tgId})`);
+      } catch (btmErr) {
+        console.error(`[BOTTOM ERROR] Failed to send How to Time the Bottom to ${fullName}:`, btmErr.message);
+      }
+
       // Send The Exit Strategy PDF
       try {
         await bot.sendDocument(msg.chat.id, EXIT_STRATEGY_PATH, {
@@ -454,6 +451,21 @@ async function startBot() {
         console.log(`[EXIT] Sent The Exit Strategy to ${fullName} (${tgId})`);
       } catch (exitErr) {
         console.error(`[EXIT ERROR] Failed to send The Exit Strategy to ${fullName}:`, exitErr.message);
+      }
+
+      // Send the 2 live stream recordings
+      for (const st of [
+        { path: STREAM_DCA_PATH, title: 'Live stream: The DCA Breakdown, 16 Nov 2026', file: 'Live Stream - The DCA Breakdown (16 Nov 2026).mp3' },
+        { path: STREAM_EXIT_PATH, title: 'Live stream: The Exit Strategy, 24 Sep 2025', file: 'Live Stream - The Exit Strategy (24 Sep 2025).mp3' },
+      ]) {
+        try {
+          await bot.sendAudio(msg.chat.id, st.path, {
+            caption: `🎙 ${st.title}`, title: st.title, performer: 'Layah Heilpern'
+          }, { filename: st.file, contentType: 'audio/mpeg' });
+          console.log(`[STREAM] Sent ${st.title} to ${fullName} (${tgId})`);
+        } catch (stErr) {
+          console.error(`[STREAM ERROR] Failed to send ${st.title} to ${fullName}:`, stErr.message);
+        }
       }
 
       // Give them the Bull Market Blueprint video course on the website
@@ -472,6 +484,7 @@ async function startBot() {
         } catch (siteErr) {
           console.error(`[SITE ERROR] grant failed for ${email}:`, siteErr.message);
           siteNote = `\n\n⚠️ Blueprint video access FAILED: ${siteErr.message.slice(0, 200)}`;
+          await bot.sendMessage(msg.chat.id, "🎬 Your video course access is being set up. We'll send you the link shortly.").catch(() => {});
         }
       }
 
@@ -479,12 +492,12 @@ async function startBot() {
       if (NOTIFY_CHAT_ID) {
         try {
           const tgHandle = msg.from.username ? ` (@${msg.from.username})` : '';
-          await bot.sendMessage(NOTIFY_CHAT_ID, `📚 DeFi course + Crypto Bible + DCA Guide + Exit Strategy${siteNote} sent!\n\nMember: ${fullName}${tgHandle}\nEmail: ${email}`);
+          await bot.sendMessage(NOTIFY_CHAT_ID, `📚 Blueprint (3 guides + 2 streams) + Bible${siteNote} sent!\n\nMember: ${fullName}${tgHandle}\nEmail: ${email}`);
         } catch (e) { console.error('[NOTIFY ERROR]', e.message); }
       }
 
     } catch (err) {
-      console.error(`[DRIVE ERROR] Failed to share with ${email}:`, err.message);
+      console.error(`[SEND ERROR] Failed for ${email}:`, err.message);
       if (err.message?.includes('invalid_grant')) {
         await bot.sendMessage(msg.chat.id, 'Sorry, there was an authentication issue. Please contact @EECryptoTrade.');
       } else {
